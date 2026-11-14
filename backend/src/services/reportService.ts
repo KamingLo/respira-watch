@@ -341,17 +341,16 @@ export const createCitizenReport = async (
     throw new AppError('Gejala (gejala / symptoms) wajib diisi minimal 1 gejala.', 400);
   }
 
-  const rawSickCount = input.jumlah_sakit ?? input.jumlahSakit ?? input.sickCount;
+  const rawSickCount =
+    input.jumlah_sakit ?? input.jumlahSakit ?? input.sickCount ?? 1;
   const sickCount = Number(rawSickCount);
   if (
-    rawSickCount === undefined ||
-    rawSickCount === null ||
     rawSickCount === '' ||
     !Number.isInteger(sickCount) ||
-    sickCount !== 1
+    sickCount < 1
   ) {
     throw new AppError(
-      'Setiap laporan hanya boleh mencatat satu individu. Kirim laporan terpisah untuk individu lain.',
+      'Jumlah sakit (jumlah_sakit / sickCount) wajib berupa bilangan bulat minimal 1.',
       400
     );
   }
@@ -372,9 +371,20 @@ export const createCitizenReport = async (
     );
   }
 
-  const ageGroups = Array.isArray(input.ageGroups)
-    ? [...new Set(input.ageGroups.map((group) => String(group).trim().toLowerCase()))]
+  const deriveAgeGroupFromAge = (years: number): ReportAgeGroup => {
+    if (years <= 4) return 'balita';
+    if (years <= 11) return 'anak';
+    if (years <= 17) return 'remaja';
+    if (years <= 59) return 'dewasa';
+    return 'lansia';
+  };
+
+  const rawAgeGroups = Array.isArray(input.ageGroups)
+    ? [...new Set(input.ageGroups.map((group) => String(group).trim().toLowerCase()).filter(Boolean))]
     : [];
+  const ageGroups =
+    rawAgeGroups.length > 0 ? rawAgeGroups : [deriveAgeGroupFromAge(age)];
+
   if (
     ageGroups.some(
       (group) => !VALID_AGE_GROUPS.includes(group as ReportAgeGroup)
@@ -382,12 +392,6 @@ export const createCitizenReport = async (
   ) {
     throw new AppError(
       `Kelompok usia tidak valid. Pilihan yang tersedia: ${VALID_AGE_GROUPS.join(', ')}.`,
-      400
-    );
-  }
-  if (ageGroups.length !== 1) {
-    throw new AppError(
-      'Setiap laporan hanya boleh mencatat satu individu dan satu kelompok usia.',
       400
     );
   }

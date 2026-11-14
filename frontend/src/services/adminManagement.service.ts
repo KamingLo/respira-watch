@@ -221,15 +221,52 @@ export const deleteManagedKelurahan = async (
 };
 
 export const getUnmappedReports = async (token: string): Promise<UnmappedReport[]> => {
-  const response = await apiClient.get<ApiResponse<UnmappedReport[]>>(
-    "/api/reports",
-    {
-      ...withToken(token),
-      params: { unmapped: true },
+  try {
+    const response = await apiClient.get<ApiResponse<UnmappedReport[]>>(
+      "/api/reports",
+      {
+        ...withToken(token),
+        params: { unmapped: true },
+      }
+    );
+    return unwrapResponse(
+      response.data,
+      "Gagal memuat laporan yang belum memiliki kelurahan."
+    );
+  } catch (error: unknown) {
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (status === 404) {
+      const mapRes = await apiClient.get<{
+        success: boolean;
+        data?: {
+          points?: Array<{
+            id: string;
+            category: string;
+            symptoms: string[];
+            sickCount: number;
+            age: number;
+            severity: string;
+            geom: GeoPoint;
+            status: string;
+            reportedAt: string;
+            kelurahan?: { id?: string } | null;
+          }>;
+        };
+      }>("/api/map");
+      return (mapRes.data.data?.points ?? [])
+        .filter((point) => !point.kelurahan)
+        .map((point) => ({
+          _id: point.id,
+          category: point.category,
+          symptoms: point.symptoms ?? [],
+          sickCount: point.sickCount ?? 1,
+          age: point.age ?? 0,
+          severity: point.severity ?? "sedang",
+          geom: point.geom,
+          status: point.status ?? "pending",
+          reportedAt: point.reportedAt,
+        }));
     }
-  );
-  return unwrapResponse(
-    response.data,
-    "Gagal memuat laporan yang belum memiliki kelurahan."
-  );
+    throw error;
+  }
 };

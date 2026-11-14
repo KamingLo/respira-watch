@@ -13,7 +13,23 @@ const app: Express = express();
 const httpServer = createServer(app);
 const port = Number(process.env.PORT) || 4000;
 
-app.use(cors());
+const rawCorsOrigin = (process.env.CORS_ORIGIN || '*').trim();
+const corsOrigin =
+  rawCorsOrigin === '*'
+    ? '*'
+    : rawCorsOrigin
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);
+
+app.use(
+  cors({
+    origin: corsOrigin,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-device-hash'],
+    credentials: true,
+  })
+);
 app.use(express.json());
 
 app.get('/api/health', (_req: Request, res: Response) => {

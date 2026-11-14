@@ -23,7 +23,7 @@ export const login = async (
   email: string,
   password: string
 ) => {
-  const response = await apiClient.post("/auth/login", {
+  const response = await apiClient.post("/api/auth/login", {
     email,
     password,
   });
@@ -34,7 +34,7 @@ export const login = async (
 export const getMyProfile = async (
   token: string
 ): Promise<OfficerProfileResponse> => {
-  const response = await apiClient.get<OfficerProfileResponse>("/auth/me", {
+  const response = await apiClient.get<OfficerProfileResponse>("/api/auth/me", {
     headers: {
       Authorization: `Bearer ${token}`,
     },

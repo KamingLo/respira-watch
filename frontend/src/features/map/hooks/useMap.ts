@@ -53,7 +53,9 @@ const requestMapData = async (
 const getMapErrorMessage = (error: unknown): string => {
   if (axios.isAxiosError(error) && !error.response) {
     return `Tidak dapat terhubung ke backend peta di ${
-      process.env.NEXT_PUBLIC_API_URL || "URL API yang dikonfigurasi"
+      process.env.NEXT_PUBLIC_API_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      "https://api.respirawatch.web.id"
     }. Pastikan backend berjalan, lalu coba lagi.`;
   }
 

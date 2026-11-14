@@ -196,7 +196,14 @@ export const initSocketServer = (httpServer: HttpServer): RespiraSocketServer =>
     return ioInstance;
   }
 
-  const corsOrigin = process.env.CORS_ORIGIN || '*';
+  const rawCorsOrigin = (process.env.CORS_ORIGIN || '*').trim();
+  const corsOrigin =
+    rawCorsOrigin === '*'
+      ? '*'
+      : rawCorsOrigin
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean);
 
   const io: RespiraSocketServer = new SocketIOServer(httpServer, {
     cors: {

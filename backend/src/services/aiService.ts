@@ -11,7 +11,7 @@ import { Report, type CitizenReportCategory } from '../models/Report.js';
 import { AppError } from '../utils/AppError.js';
 import { deleteCache, delCache, getCache, setCache } from '../utils/cache.js';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 export const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 export const GEMINI_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -475,6 +475,29 @@ export const callGeminiGenerateJson = async <T = Record<string, unknown>>(params
   }
 };
 
+export const inferAgeFromText = (text: string): number | undefined => {
+  const explicitAgePattern =
+    /(?:usia|umur|berusia|berumur|anak\s*(?:saya\s*)?(?:usia|umur)?|pasien\s*(?:usia|umur)?)\s*(\d{1,3})\s*(?:tahun|thn|th)?\b/i;
+  const matchExplicit = text.match(explicitAgePattern);
+  if (matchExplicit?.[1]) {
+    const parsed = Number(matchExplicit[1]);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 120) {
+      return parsed;
+    }
+  }
+
+  const yearSuffixPattern = /\b(\d{1,3})\s*(?:tahun|thn)\b/i;
+  const matchSuffix = text.match(yearSuffixPattern);
+  if (matchSuffix?.[1]) {
+    const parsed = Number(matchSuffix[1]);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 120) {
+      return parsed;
+    }
+  }
+
+  return undefined;
+};
+
 export const buildHeuristicClassificationFallback = (
   sanitizedText: string,
   options: {
@@ -558,6 +581,8 @@ export const buildHeuristicClassificationFallback = (
     }
   }
 
+  const resolvedAge = options.explicitAge ?? inferAgeFromText(sanitizedText);
+
   const recommendedAction =
     category === 'ispa'
       ? severity === 'berat' || severity === 'kritis'
@@ -576,8 +601,8 @@ export const buildHeuristicClassificationFallback = (
     tingkat_keparahan: severity,
     sickCount: inferredSickCount,
     jumlah_sakit: inferredSickCount,
-    ...(options.explicitAge !== undefined
-      ? { age: options.explicitAge, usia: options.explicitAge }
+    ...(resolvedAge !== undefined
+      ? { age: resolvedAge, usia: resolvedAge }
       : {}),
     confidence: 0.72,
     reasoning: `Klasifikasi otomatis berbasis kamus gejala medis (${category.toUpperCase()}): terdeteksi gejala [${combinedSymptoms.join(', ')}].`,
@@ -605,6 +630,8 @@ interface RawAiClassificationSchema {
   tingkat_keparahan?: unknown;
   sickCount?: unknown;
   jumlah_sakit?: unknown;
+  age?: unknown;
+  usia?: unknown;
   confidence?: unknown;
   reasoning?: unknown;
   recommendedAction?: unknown;
@@ -671,6 +698,13 @@ export const validateAndNormalizeAiClassification = (
       ? aiSickCount
       : 1);
 
+  const aiAge = Number(raw.age ?? raw.usia);
+  const resolvedAge =
+    explicitAge ??
+    (Number.isInteger(aiAge) && aiAge >= 0 && aiAge <= 120
+      ? aiAge
+      : inferAgeFromText(sanitizedText));
+
   const rawConfidence = Number(raw.confidence);
   const confidence =
     Number.isFinite(rawConfidence) && rawConfidence >= 0 && rawConfidence <= 1
@@ -698,7 +732,7 @@ export const validateAndNormalizeAiClassification = (
     tingkat_keparahan: severity,
     sickCount,
     jumlah_sakit: sickCount,
-    ...(explicitAge !== undefined ? { age: explicitAge, usia: explicitAge } : {}),
+    ...(resolvedAge !== undefined ? { age: resolvedAge, usia: resolvedAge } : {}),
     confidence,
     reasoning,
     recommendedAction,
@@ -781,6 +815,9 @@ export const classifyCitizenComplaint = async (
         enum: ['ringan', 'sedang', 'berat', 'kritis'],
       },
       sickCount: {
+        type: 'INTEGER',
+      },
+      age: {
         type: 'INTEGER',
       },
       confidence: {

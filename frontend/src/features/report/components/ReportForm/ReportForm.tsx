@@ -25,12 +25,12 @@ import {
 } from "@/features/report/symptoms";
 import { getAgeGroupForAge } from "@/features/report/utils/ageGroup";
 import { classifyComplaint } from "@/services/ai.service";
-import { getPublicKelurahans, type PublicKelurahan } from "@/services/kelurahan.service";
+import {
+  getPublicKelurahans,
+  type PublicKelurahan,
+} from "@/services/kelurahan.service";
 
-import type {
-  ReportSeverity,
-  ReportLocation,
-} from "@/types/report.types";
+import type { ReportSeverity, ReportLocation } from "@/types/report.types";
 import type { ComplaintClassification } from "@/types/ai.types";
 
 interface SpeechRecognitionResultEvent extends Event {
@@ -38,12 +38,17 @@ interface SpeechRecognitionResultEvent extends Event {
   results: SpeechRecognitionResultList;
 }
 
+interface SpeechRecognitionErrorEvent extends Event {
+  error?: string;
+  message?: string;
+}
+
 interface SpeechRecognitionInstance {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
   onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -55,48 +60,111 @@ interface AiSuggestion {
   result: ComplaintClassification;
   category: SymptomCategory;
   matchedSymptoms: string[];
+  applied: boolean;
 }
 
 const symptomAliases: Record<string, string[]> = {
-  batuk: ["batuk", "batuk berdahak", "batuk kering"],
-  demam: ["demam", "panas"],
+  batuk: [
+    "batuk",
+    "batuk berdahak",
+    "batuk kering",
+    "terbatuk",
+    "keluhan saluran pernapasan",
+  ],
+  demam: [
+    "demam",
+    "demam tinggi",
+    "panas",
+    "meriang",
+    "menggigil",
+    "suhu badan naik",
+  ],
   sesak: [
     "sesak",
     "sesak napas",
     "sesak nafas",
     "sulit bernapas",
     "sulit bernafas",
+    "napas berat",
+    "napas pendek",
+    "mengi",
+    "wheezing",
+    "nyeri dada",
+    "dada terasa berat",
   ],
-  pilek: ["pilek", "flu", "hidung tersumbat", "meler"],
-  "bab cair": ["bab cair", "diare", "buang air besar cair"],
-  muntah: ["muntah", "mual"],
+  pilek: [
+    "pilek",
+    "flu",
+    "hidung tersumbat",
+    "meler",
+    "bersin",
+    "ingus",
+    "sakit tenggorokan",
+    "nyeri tenggorokan",
+    "tenggorokan gatal",
+    "radang tenggorokan",
+    "suara serak",
+  ],
+  "bab cair": [
+    "bab cair",
+    "bab cair / diare",
+    "diare",
+    "mencret",
+    "buang air besar cair",
+    "disentri",
+    "muntaber",
+    "bab berdarah",
+    "tinja berlendir",
+    "nyeri perut",
+    "sakit perut",
+    "mules",
+    "mulas",
+    "kram perut",
+    "gangguan pencernaan",
+  ],
+  muntah: ["muntah", "mual", "enek", "muntaber"],
 };
 
-const matchSuggestedSymptoms = (
+export const matchSuggestedSymptoms = (
   category: SymptomCategory,
-  suggestedSymptoms: string[]
+  suggestedSymptoms: string[],
+  rawComplaintText = ""
 ): string[] => {
-  const normalizedSuggestions = suggestedSymptoms.map((symptom) =>
-    symptom.trim().toLocaleLowerCase("id-ID")
-  );
+  const normalizedSuggestions = suggestedSymptoms
+    .map((symptom) => symptom.trim().toLocaleLowerCase("id-ID"))
+    .filter(Boolean);
+  const normalizedComplaint = rawComplaintText.trim().toLocaleLowerCase("id-ID");
 
-  return symptoms[category]
+  const matched = symptoms[category]
     .filter((symptom) => {
-      const aliases = symptomAliases[symptom.label.toLocaleLowerCase("id-ID")] ?? [
-        symptom.label.toLocaleLowerCase("id-ID"),
-      ];
+      const labelLower = symptom.label.toLocaleLowerCase("id-ID");
+      const aliases = symptomAliases[labelLower] ?? [labelLower];
 
-      return aliases.some((alias) =>
-        normalizedSuggestions.includes(alias)
+      return aliases.some(
+        (alias) =>
+          normalizedSuggestions.some(
+            (suggestion) =>
+              suggestion === alias ||
+              suggestion.includes(alias) ||
+              alias.includes(suggestion)
+          ) ||
+          (normalizedComplaint.length > 0 && normalizedComplaint.includes(alias))
       );
     })
     .map((symptom) => symptom.label);
+
+  if (matched.length > 0) {
+    return matched;
+  }
+
+  return category === "ISPA" ? ["Batuk"] : ["BAB Cair"];
 };
 
 export default function ReportForm() {
   const router = useRouter();
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const baseDescriptionRef = useRef<string>("");
 
   const [category, setCategory] = useState<SymptomCategory>("ISPA");
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([
@@ -107,6 +175,7 @@ export default function ReportForm() {
 
   const [age, setAge] = useState("");
   const [severity, setSeverity] = useState<ReportSeverity>("ringan");
+  const [sickCount, setSickCount] = useState(1);
 
   const [location, setLocation] = useState<ReportLocation | null>(null);
   const [kelurahans, setKelurahans] = useState<PublicKelurahan[]>([]);
@@ -139,11 +208,12 @@ export default function ReportForm() {
 
     return () => {
       active = false;
+      recognitionRef.current?.stop();
     };
   }, []);
 
   const toggleSymptom = (symptom: string) => {
-    setAiSuggestion(null);
+    setAiSuggestion((prev) => (prev ? { ...prev, applied: false } : null));
     setSelectedSymptoms((previous) =>
       previous.includes(symptom)
         ? previous.filter((item) => item !== symptom)
@@ -152,14 +222,44 @@ export default function ReportForm() {
   };
 
   const handleCategoryChange = (value: SymptomCategory) => {
-    setAiSuggestion(null);
+    setAiSuggestion((prev) => (prev ? { ...prev, applied: false } : null));
     setCategory(value);
-    setSelectedSymptoms([]);
+    setSelectedSymptoms(value === "ISPA" ? ["Batuk"] : ["BAB Cair"]);
+  };
+
+  const applyClassificationToForm = (
+    result: ComplaintClassification,
+    suggestedCategory: SymptomCategory,
+    matchedSymptoms: string[]
+  ) => {
+    setCategory(suggestedCategory);
+    setSelectedSymptoms(matchedSymptoms);
+    setSeverity(result.severity);
+    if (result.sickCount >= 1) {
+      setSickCount(result.sickCount);
+    }
+    if (!age.trim() && result.age !== undefined) {
+      setAge(String(result.age));
+    }
+    setFormError("");
   };
 
   const handleAiAssist = async () => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      setIsRecording(false);
+    }
+
     const complaint = description.trim();
-    if (!complaint) return;
+    if (!complaint) {
+      setAiError("Tuliskan atau rekam keluhan terlebih dahulu.");
+      return;
+    }
+
+    if (complaint.length < 5) {
+      setAiError("Tuliskan keluhan minimal 5 karakter untuk dianalisis AI.");
+      return;
+    }
 
     const parsedAge = Number(age);
     const validAge =
@@ -169,24 +269,29 @@ export default function ReportForm() {
       parsedAge <= 120;
 
     setAiError("");
-    setAiSuggestion(null);
     setAiLoading(true);
 
     try {
       const result = await classifyComplaint(
         complaint,
-        validAge ? parsedAge : undefined
+        validAge ? parsedAge : undefined,
+        sickCount
       );
       const suggestedCategory: SymptomCategory =
-        result.category === "ispa" ? "ISPA" : "Diare";
+        result.category === "diare" ? "Diare" : "ISPA";
+      const matchedSymptoms = matchSuggestedSymptoms(
+        suggestedCategory,
+        result.symptoms,
+        complaint
+      );
+
+      applyClassificationToForm(result, suggestedCategory, matchedSymptoms);
 
       setAiSuggestion({
         result,
         category: suggestedCategory,
-        matchedSymptoms: matchSuggestedSymptoms(
-          suggestedCategory,
-          result.symptoms
-        ),
+        matchedSymptoms,
+        applied: true,
       });
     } catch (error: unknown) {
       setAiError(
@@ -202,18 +307,21 @@ export default function ReportForm() {
   const applyAiSuggestion = () => {
     if (!aiSuggestion) return;
 
-    setCategory(aiSuggestion.category);
-    setSelectedSymptoms(aiSuggestion.matchedSymptoms);
-    setSeverity(aiSuggestion.result.severity);
-    if (!age.trim() && aiSuggestion.result.age !== undefined) {
-      setAge(String(aiSuggestion.result.age));
-    }
-    setAiSuggestion(null);
+    applyClassificationToForm(
+      aiSuggestion.result,
+      aiSuggestion.category,
+      aiSuggestion.matchedSymptoms
+    );
+    setAiSuggestion({
+      ...aiSuggestion,
+      applied: true,
+    });
   };
 
   const handleVoiceInput = () => {
     if (isRecording) {
       recognitionRef.current?.stop();
+      setIsRecording(false);
       return;
     }
 
@@ -223,49 +331,76 @@ export default function ReportForm() {
     };
 
     const SpeechRecognitionAPI =
-      speechWindow.SpeechRecognition ||
-      speechWindow.webkitSpeechRecognition;
+      speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
 
     if (!SpeechRecognitionAPI) {
-      setVoiceError("Browser kamu belum mendukung fitur pengenalan suara.");
+      setVoiceError(
+        "Browser Anda belum mendukung fitur pengenalan suara. Gunakan Chrome, Edge, atau Safari."
+      );
       return;
+    }
+
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // Ignore if previous instance was already stopped
     }
 
     const recognition = new SpeechRecognitionAPI();
     recognitionRef.current = recognition;
+    baseDescriptionRef.current = description.trim();
 
     recognition.lang = "id-ID";
     recognition.continuous = true;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
 
     setVoiceError("");
+    setAiError("");
     setIsRecording(true);
 
     recognition.onresult = (event) => {
-      let transcript = "";
+      let sessionTranscript = "";
 
-      for (
-        let i = event.resultIndex;
-        i < event.results.length;
-        i++
-      ) {
-        if (event.results[i].isFinal) {
-          transcript += event.results[i][0].transcript + " ";
+      for (let i = 0; i < event.results.length; i++) {
+        const piece = event.results[i]?.[0]?.transcript ?? "";
+        if (piece) {
+          sessionTranscript += `${piece} `;
         }
       }
 
-      if (transcript.trim()) {
-        setDescription((previous) =>
-          previous
-            ? `${previous.trim()} ${transcript.trim()}`
-            : transcript.trim()
-        );
-        setAiSuggestion(null);
+      const cleanedTranscript = sessionTranscript.replace(/\s+/g, " ").trim();
+      if (cleanedTranscript) {
+        const prefix = baseDescriptionRef.current;
+        const combined = prefix
+          ? `${prefix} ${cleanedTranscript}`
+          : cleanedTranscript;
+        setDescription(combined);
+        setAiSuggestion((prev) => (prev ? { ...prev, applied: false } : null));
       }
     };
 
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
+      const code = event?.error ?? "";
       setIsRecording(false);
+
+      if (code === "aborted" || code === "no-speech") {
+        return;
+      }
+
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        setVoiceError(
+          "Izin mikrofon ditolak. Harap izinkan akses mikrofon pada browser Anda."
+        );
+        return;
+      }
+
+      if (code === "audio-capture") {
+        setVoiceError(
+          "Mikrofon tidak terdeteksi pada perangkat Anda."
+        );
+        return;
+      }
+
       setVoiceError("Gagal mengenali suara. Silakan coba lagi.");
     };
 
@@ -274,7 +409,12 @@ export default function ReportForm() {
       recognitionRef.current = null;
     };
 
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      setIsRecording(false);
+      setVoiceError("Tidak dapat memulai mikrofon. Silakan coba lagi.");
+    }
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -312,7 +452,7 @@ export default function ReportForm() {
     const reportData = {
       category,
       selectedSymptoms,
-      sickCount: 1,
+      sickCount,
       age: parsedAge,
       ageGroups: [getAgeGroupForAge(parsedAge)],
       severity,
@@ -339,7 +479,6 @@ export default function ReportForm() {
   return (
     <main className="min-h-screen bg-[#EDF2EE] px-4 pb-28 pt-4 md:px-6">
       <div className="mx-auto max-w-[520px] space-y-5">
-
         {/* Header */}
         <header className="flex items-center justify-between">
           <button
@@ -351,9 +490,7 @@ export default function ReportForm() {
             <ArrowLeft size={22} />
           </button>
 
-          <h1 className="text-xl font-bold text-[#123D2B]">
-            Lapor Gejala
-          </h1>
+          <h1 className="text-xl font-bold text-[#123D2B]">Lapor Gejala</h1>
 
           <button
             type="button"
@@ -370,11 +507,9 @@ export default function ReportForm() {
         </header>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-
           {/* Kategori, usia, dan lokasi */}
           <Card className="!rounded-2xl !border-[#B5D2C3] !p-3">
             <div className="grid grid-cols-2 gap-2">
-
               <button
                 type="button"
                 onClick={() => handleCategoryChange("ISPA")}
@@ -433,7 +568,9 @@ export default function ReportForm() {
                       value={age}
                       onChange={(event) => {
                         setAge(event.target.value);
-                        setAiSuggestion(null);
+                        setAiSuggestion((prev) =>
+                          prev ? { ...prev, applied: false } : null
+                        );
                       }}
                       placeholder="Usia"
                       className="h-8 w-full min-w-0 bg-transparent text-base font-bold text-[#123D2B] outline-none placeholder:text-gray-400"
@@ -489,10 +626,7 @@ export default function ReportForm() {
                 </button>
               </div>
 
-              <ReportLocationPicker
-                value={location}
-                onChange={setLocation}
-              />
+              <ReportLocationPicker value={location} onChange={setLocation} />
 
               <label
                 htmlFor="report-kelurahan"
@@ -517,7 +651,9 @@ export default function ReportForm() {
                 }}
                 className="mt-2 min-h-12 w-full rounded-xl border border-[#B5D2C3] bg-white px-3 text-base text-[#123D2B]"
               >
-                <option value="">Pilih kelurahan jika GPS tidak tersedia</option>
+                <option value="">
+                  Pilih kelurahan jika GPS tidak tersedia
+                </option>
                 {kelurahans.map((kelurahan) => (
                   <option key={kelurahan.id} value={kelurahan.id}>
                     {kelurahan.name} · {kelurahan.kecamatan}
@@ -554,13 +690,9 @@ export default function ReportForm() {
           {/* Gejala */}
           <section>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-bold text-[#123D2B]">
-                Pilih Gejala
-              </h2>
+              <h2 className="font-bold text-[#123D2B]">Pilih Gejala</h2>
 
-              <span className="text-xs text-gray-500">
-                Pilih yang dialami
-              </span>
+              <span className="text-xs text-gray-500">Pilih yang dialami</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -587,9 +719,7 @@ export default function ReportForm() {
                       className="h-20 w-20 object-cover"
                     />
 
-                    <span className="text-base font-bold">
-                      {symptom.label}
-                    </span>
+                    <span className="text-base font-bold">{symptom.label}</span>
 
                     {selected && (
                       <span className="flex items-center gap-1 text-[10px] font-semibold text-green-800">
@@ -619,7 +749,9 @@ export default function ReportForm() {
                   type="button"
                   onClick={() => {
                     setSeverity(item);
-                    setAiSuggestion(null);
+                    setAiSuggestion((prev) =>
+                      prev ? { ...prev, applied: false } : null
+                    );
                   }}
                   className={`rounded-xl border px-3 py-2.5 text-sm font-semibold capitalize transition ${
                     severity === item
@@ -641,10 +773,12 @@ export default function ReportForm() {
                 value={description}
                 onChange={(event) => {
                   setDescription(event.target.value);
-                  setAiSuggestion(null);
+                  setAiSuggestion((prev) =>
+                    prev ? { ...prev, applied: false } : null
+                  );
                   setAiError("");
                 }}
-                placeholder="Ceritakan keluhan yang dialami..."
+                placeholder="Ceritakan keluhan yang dialami (mis. Sejak kemarin anak saya umur 8 tahun batuk kering dan sesak napas)..."
                 rows={4}
                 className="min-h-[100px] w-full resize-none bg-transparent text-sm font-medium leading-relaxed text-[#123D2B] outline-none placeholder:text-gray-500"
               />
@@ -664,31 +798,35 @@ export default function ReportForm() {
             </div>
 
             {isRecording && (
-              <p className="text-xs font-semibold text-red-600">
-                Sedang mendengarkan... Tekan mikrofon untuk berhenti.
+              <p className="mt-1 text-xs font-semibold text-red-600">
+                Sedang mendengarkan suara Anda... Tekan mikrofon lagi untuk berhenti.
               </p>
             )}
 
             {voiceError && (
-              <p className="text-xs text-red-600">{voiceError}</p>
+              <p role="alert" className="mt-1 text-xs text-red-600">
+                {voiceError}
+              </p>
             )}
 
-            <button
-              type="button"
-              onClick={handleAiAssist}
-              disabled={aiLoading || !description.trim()}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-green-800 bg-white px-4 py-2 text-sm font-semibold text-green-900 transition hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {aiLoading ? (
-                <RefreshCw size={16} className="animate-spin" />
-              ) : (
-                <Sparkles size={16} />
-              )}
-              {aiLoading ? "Menganalisis keluhan..." : "Bantu isi dengan AI"}
-            </button>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAiAssist}
+                disabled={aiLoading || !description.trim()}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-green-800 bg-white px-4 py-2 text-sm font-semibold text-green-900 transition hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {aiLoading ? (
+                  <RefreshCw size={16} className="animate-spin" />
+                ) : (
+                  <Sparkles size={16} />
+                )}
+                {aiLoading ? "Menganalisis keluhan..." : "Bantu isi dengan AI"}
+              </button>
+            </div>
 
             {aiError && (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="mt-2 text-sm text-red-700">
                 {aiError}
               </p>
             )}
@@ -696,11 +834,21 @@ export default function ReportForm() {
             {aiSuggestion && (
               <section
                 aria-live="polite"
-                className="mt-3 rounded-xl border border-green-200 bg-white p-3"
+                className="mt-3 rounded-xl border border-green-200 bg-white p-3.5 shadow-sm"
               >
-                <h3 className="text-sm font-bold text-green-900">
-                  Saran AI (bukan diagnosis)
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-green-900">
+                    <Sparkles size={15} className="text-green-700" />
+                    Hasil Analisis AI (bukan diagnosis medis)
+                  </h3>
+                  {aiSuggestion.applied && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-[11px] font-bold text-green-800">
+                      <Check size={12} />
+                      Terisi ke form
+                    </span>
+                  )}
+                </div>
+
                 <p className="mt-2 text-xs text-gray-700">
                   Kategori: <strong>{aiSuggestion.category}</strong>
                   {" · "}
@@ -708,26 +856,46 @@ export default function ReportForm() {
                   <strong className="capitalize">
                     {aiSuggestion.result.severity}
                   </strong>
+                  {aiSuggestion.result.age !== undefined ? (
+                    <>
+                      {" · "}
+                      Usia: <strong>{aiSuggestion.result.age} thn</strong>
+                    </>
+                  ) : null}
                 </p>
+
                 <p className="mt-1 text-xs text-gray-700">
-                  Gejala:{" "}
+                  Gejala terdeteksi:{" "}
+                  <strong>
+                    {aiSuggestion.matchedSymptoms.join(", ")}
+                  </strong>
                   {aiSuggestion.result.symptoms.length > 0
-                    ? aiSuggestion.result.symptoms.join(", ")
-                    : "Tidak ada gejala yang dikenali"}
+                    ? ` (${aiSuggestion.result.symptoms.join(", ")})`
+                    : ""}
                 </p>
-                {aiSuggestion.result.meta.usedFallback && (
-                  <p className="mt-2 text-xs text-amber-700">
-                    Analisis menggunakan saran dasar karena layanan AI utama
-                    sedang tidak tersedia.
+
+                {aiSuggestion.result.reasoning && (
+                  <p className="mt-2 text-xs leading-relaxed text-gray-600">
+                    {aiSuggestion.result.reasoning}
                   </p>
                 )}
-                <button
-                  type="button"
-                  onClick={applyAiSuggestion}
-                  className="mt-3 rounded-full bg-green-800 px-4 py-2 text-xs font-bold text-white transition hover:bg-green-900"
-                >
-                  Gunakan saran
-                </button>
+
+                {aiSuggestion.result.recommendedAction && (
+                  <p className="mt-2 rounded-lg bg-green-50 p-2.5 text-xs leading-relaxed text-green-900">
+                    <strong>Saran awal:</strong>{" "}
+                    {aiSuggestion.result.recommendedAction}
+                  </p>
+                )}
+
+                {!aiSuggestion.applied && (
+                  <button
+                    type="button"
+                    onClick={applyAiSuggestion}
+                    className="mt-3 rounded-full bg-green-800 px-4 py-2 text-xs font-bold text-white transition hover:bg-green-900"
+                  >
+                    Terapkan ke formulir
+                  </button>
+                )}
               </section>
             )}
           </Card>
@@ -743,9 +911,9 @@ export default function ReportForm() {
           <button
             type="submit"
             className="w-full rounded-full bg-gradient-to-r from-green-600 to-green-950 py-4 text-base font-bold text-white shadow-lg transition hover:shadow-xl"
-            >
+          >
             Kirim Laporan
-        </button>
+          </button>
         </form>
       </div>
     </main>

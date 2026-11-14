@@ -204,16 +204,15 @@ export default function UnmappedAreaRecommendations() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const loadReports = useCallback(async (isRefresh = false) => {
+  const fetchUnmapped = useCallback(async () => {
     const token = getOfficerToken();
-
     if (!token) {
-      setError("Sesi admin berakhir. Silakan masuk kembali.");
-      setLoading(false);
-      setRefreshing(false);
-      return;
+      throw new Error("Sesi admin berakhir. Silakan masuk kembali.");
     }
+    return getUnmappedReports(token);
+  }, []);
 
+  const loadReports = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
       setRefreshing(true);
     } else {
@@ -223,7 +222,7 @@ export default function UnmappedAreaRecommendations() {
     setError("");
 
     try {
-      const data = await getUnmappedReports(token);
+      const data = await fetchUnmapped();
       setReports(data);
     } catch (requestError) {
       setError(
@@ -235,11 +234,37 @@ export default function UnmappedAreaRecommendations() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [fetchUnmapped]);
 
   useEffect(() => {
-    void loadReports();
-  }, [loadReports]);
+    let active = true;
+    fetchUnmapped()
+      .then((data) => {
+        if (active) {
+          setReports(data);
+          setError("");
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : "Gagal memuat laporan yang belum terpetakan."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchUnmapped]);
 
   const candidates = useMemo(
     () => groupReports(reports),

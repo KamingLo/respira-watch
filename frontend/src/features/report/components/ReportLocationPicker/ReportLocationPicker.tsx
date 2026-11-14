@@ -91,6 +91,10 @@ export default function ReportLocationPicker({
     setSearchError("");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        onChange({
+          address: `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`,
+          coordinates: [coords.longitude, coords.latitude],
+        });
         void reverseGeocode(coords.latitude, coords.longitude).finally(() =>
           setGettingLocation(false)
         );
@@ -262,7 +266,11 @@ export default function ReportLocationPicker({
   const handleMapSelect = (position: [number, number]) => {
     const [lat, lng] = position;
 
-    reverseGeocode(lat, lng);
+    onChange({
+      address: `${lat.toFixed(6)}, ${lng.toFixed(6)}`,
+      coordinates: [lng, lat],
+    });
+    void reverseGeocode(lat, lng);
   };
 
   const handleClear = () => {

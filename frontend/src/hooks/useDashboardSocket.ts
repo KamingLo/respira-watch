@@ -49,7 +49,10 @@ export default function useDashboardSocket(
       };
     }
 
-    const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL;
+    const configuredApiUrl =
+      process.env.NEXT_PUBLIC_API_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      "https://api.respirawatch.web.id";
     if (!configuredApiUrl) {
       setConnectionError("NEXT_PUBLIC_API_URL belum dikonfigurasi.");
       return () => {

@@ -6,11 +6,24 @@ Tahun ini lebih dari 14 juta orang di Indonesia kena ISPA. Masalahnya, data kasu
 
 RespiraWatch memotong jeda itu. Warga mengirim laporan gejala ISPA atau diare dari HP, tanpa daftar akun. Laporan itu digabung dengan data kualitas udara dari Open-Meteo. Setiap 10 menit, sistem mengecek apakah ada laporan yang mengumpul di satu area. Kalau ada, area itu ditandai di peta lengkap dengan level risikonya, jadi petugas tahu harus turun ke mana dulu.
 
-- Demo live: ``
-- API: ``
-- Video demo: ``
+- Demo live: [respirawatch.web.id](https://respirawatch.web.id/)
+- API: [api.respirawatch.web.id](https://api.respirawatch.web.id/api/health) (cek status lewat `/api/health`)
+- Video demo: [youtu.be/rO0GWKymWQk](https://youtu.be/rO0GWKymWQk)
 
-<!-- tambah dokumentasi!!!  -->
+<table>
+  <tr>
+    <th>Lapor gejala (warga)</th>
+    <th>Peta publik</th>
+    <th>Dasbor petugas</th>
+    <th>Detail klaster + ringkasan AI</th>
+  </tr>
+  <tr>
+    <td><img width="200" alt="Form lapor gejala" src="https://github.com/user-attachments/assets/e880102a-3a8e-4833-86de-8b221413cfdf" /></td>
+    <td><img width="200" alt="Peta publik dengan heatmap" src="https://github.com/user-attachments/assets/a8a29760-962a-4548-8346-2ae3fdb9def3" /></td>
+    <td><img width="200" alt="Dasbor petugas" src="https://github.com/user-attachments/assets/ba043d31-46b9-472c-8129-b101b3136719" /></td>
+    <td><img width="200" alt="Detail klaster dan ringkasan AI" src="https://github.com/user-attachments/assets/536d1bf8-4c3c-40df-a029-60e3fb8cf77d" /></td>
+  </tr>
+</table>
 
 ---
 
@@ -18,16 +31,18 @@ RespiraWatch memotong jeda itu. Warga mengirim laporan gejala ISPA atau diare da
 
 1. [Tim](#tim)
 2. [Tentang Aplikasi](#tentang-aplikasi)
-3. [Fitur yang Sudah Jalan](#fitur-yang-sudah-jalan)
+3. [Fitur yang Telah Berjalan](#fitur-yang-telah-berjalan)
 4. [Teknologi](#teknologi)
 5. [Arsitektur dan Alur Data](#arsitektur-dan-alur-data)
 6. [Struktur Repo](#struktur-repo)
-7. [Instalasi dan Menjalankan Aplikasi](#instalasi-dan-menjalankan-aplikasi)
-8. [Variabel Lingkungan](#variabel-lingkungan)
-9. [Akun Demo](#akun-demo)
-10. [Daftar Endpoint API](#daftar-endpoint-api)
-11. [Penggunaan AI](#penggunaan-ai)
-12. [Atribusi](#atribusi)
+7. [Frontend Documentation](#frontend-documentation)
+8. [Backend Documentation](#backend-documentation)
+9. [Instalasi dan Menjalankan Aplikasi (Localhost)](#instalasi-dan-menjalankan-aplikasi-localhost)
+10. [Variabel Lingkungan](#variabel-lingkungan)
+11. [Akun Demo](#akun-demo)
+12. [Daftar Endpoint API](#daftar-endpoint-api)
+13. [Penggunaan AI](#penggunaan-ai)
+14. [Atribusi](#atribusi)
 
 ---
 
@@ -46,7 +61,7 @@ RespiraWatch memotong jeda itu. Warga mengirim laporan gejala ISPA atau diare da
 
 ## Tentang Aplikasi
 
-Kategori: Web
+Kategori: Web (dioptimalkan untuk tampilan HP)
 
 Nama Aplikasi: RespiraWatch
 
@@ -57,7 +72,7 @@ Track: Inclusive Health and Well-being
 
 ### Masalah yang di angkat
 
-Data Kementerian Kesehatan per pertengahan Oktober 2026 mengungkap salah satu data penting yaitu sebanyak **14.088.948 jiwa terpapar ISPA***. Krisis ini kian bereskalasi akibat kabut asap karhutla yang menyumbang **401.586 kasus tambahan di 63 kabupaten/kota** hanya dalam waktu kurang dari tiga minggu (per 2 November).
+Data Kementerian Kesehatan per pertengahan Oktober 2026 mengungkap salah satu data penting yaitu sebanyak **14.088.948 jiwa terpapar ISPA**. Krisis ini kian bereskalasi akibat kabut asap karhutla yang menyumbang **401.586 kasus tambahan di 63 kabupaten/kota** hanya dalam waktu kurang dari tiga minggu (per 2 November).
 
 Sayangnya, statistik resmi tersebut memiliki keterbatasan akibat fenomena _undercounting_ (kasus yang tidak tercatat). Realitas di lapangan menunjukkan tingginya jumlah kasus ISPA yang luput dari pemantauan fasilitas kesehatan formal. Masyarakat yang merawat anggota keluarganya di rumah karena menganggapnya "sekadar flu biasa", atau warga di area dengan akses kesehatan terbatas, pada akhirnya tidak terinklusi dalam data nasional. Akibatnya, terdapat _blind spot_ (titik buta) yang signifikan dalam pemetaan krisis ini.
 
@@ -86,34 +101,33 @@ Untuk memutus rantai keterlambatan deteksi tersebut, kami menghadirkan RespiraWa
 ## Fitur yang telah berjalan
 ### Untuk warga
 
-- [] **Lapor tanpa akun.** Pilih kategori ISPA atau diare, centang gejala lewat ikon bergambar (batuk, demam, pilek, sesak, BAB cair, muntah), isi jumlah orang sakit dan kelompok usia.
-- [] **Lapor dengan cerita (AI).** Ketik keluhan bebas seperti "anak batuk 3 hari, napasnya bunyi". Gemini membaca teksnya lalu menyarankan kategori, gejala, dan tingkat keparahan. Warga tinggal pakai sarannya atau mengubahnya dulu.
-- [] **Input suara.** Keluhan bisa diucapkan lewat Web Speech API dalam bahasa Indonesia.
-- [] **Pilih lokasi di peta.** Lokasi diambil dari GPS, atau ditandai manual di peta kalau GPS ditolak.
-- [] **Halaman konfirmasi** sebelum laporan dikirim, lalu halaman sukses setelahnya.
-- [] **Peta publik.** Heatmap laporan, lapisan AQI per grid, area klaster, skor risiko area, titik api karhutla dari NASA FIRMS, filter, dan legenda. Titik laporan selalu digeser 100-200 m demi privasi.
-- [] **Kartu AQI.** Menampilkan AQI terdekat, status area, dan saran aktivitas.
+- [x] **Lapor tanpa akun.** Pilih kategori ISPA atau diare, centang gejala lewat ikon bergambar (batuk, demam, pilek, sesak, BAB cair, muntah), isi jumlah orang sakit dan kelompok usia.
+- [x] **Lapor dengan cerita (AI).** Ketik keluhan bebas seperti "anak batuk 3 hari, napasnya bunyi". Gemini membaca teksnya lalu menyarankan kategori, gejala, dan tingkat keparahan. Warga tinggal pakai sarannya atau mengubahnya dulu.
+- [x] **Input suara.** Keluhan bisa diucapkan lewat Web Speech API dalam bahasa Indonesia.
+- [x] **Pilih lokasi di peta.** Lokasi diambil dari GPS, atau ditandai manual di peta kalau GPS ditolak.
+- [x] **Halaman konfirmasi** sebelum laporan dikirim, lalu halaman sukses setelahnya.
+- [x] **Peta publik.** Heatmap laporan, lapisan AQI per grid, area klaster, skor risiko area, titik api karhutla dari NASA FIRMS, filter, dan legenda. Titik laporan selalu digeser 100-200 m demi privasi.
+- [x] **Kartu AQI.** Menampilkan AQI terdekat, status area, dan saran aktivitas.
 
 ### Untuk petugas
 
-- [] **Login petugas** dengan JWT dan pembagian akses per peran.
-- [] **Dasbor real-time.** Laporan dan klaster baru langsung masuk lewat Socket.io tanpa perlu refresh. Ada indikator status koneksinya juga.
-- [] **Detail klaster.** Jumlah laporan, radius, lokasi, waktu, dan data cuaca setempat.
-- [] **Ringkasan klaster dari AI.** Isinya judul, ringkasan situasi, hubungan dengan kondisi lingkungan, usulan intervensi lapangan, dan catatan urgensi.
-- [] **Ubah status klaster:** Aktif, Dipantau, atau Selesai.
-- [] **Ekspor CSV** laporan 72 jam terakhir dari dasbor, plus ekspor CSV per klaster lewat API.
-- [] **Halaman tren** kualitas udara.
-- [] **Halaman laporan masuk** untuk meninjau laporan warga.
-- [] **Kelola data** (khusus admin): akun petugas, data kelurahan, dan penugasan wilayah.
+- [x] **Login petugas** dengan JWT dan pembagian akses per peran.
+- [x] **Dasbor real-time.** Laporan dan klaster baru langsung masuk lewat Socket.io tanpa perlu refresh. Ada indikator status koneksinya juga.
+- [x] **Detail klaster.** Jumlah laporan, radius, lokasi, waktu, dan data cuaca setempat.
+- [x] **Ringkasan klaster dari AI.** Isinya judul, ringkasan situasi, hubungan dengan kondisi lingkungan, usulan intervensi lapangan, dan catatan urgensi.
+- [x] **Ubah status klaster:** Aktif, Dipantau, atau Selesai.
+- [x] **Ekspor CSV** laporan 72 jam terakhir dari dasbor, plus ekspor CSV per klaster lewat API.
+- [x] **Halaman tren** kualitas udara.
+- [x] **Halaman laporan masuk** untuk meninjau laporan warga.
+- [x] **Kelola data** (khusus admin): akun petugas, data kelurahan, dan penugasan wilayah.
 
 ### Di belakang layar
 
-- [] **Anti-spam per perangkat.** Satu perangkat cuma bisa melapor sekali per jam. Laporan berikutnya dari perangkat yang sama akan memperbarui laporan lama, jadi tidak ada data dobel.
-- [] **Sinkron AQI otomatis** tiap jam untuk PM2.5, PM10, US AQI, European AQI, CO, NO2, SO2, dan O3.
-- [] **Skor risiko area 0-100** yang dihitung ulang tiap jam dari laporan, AQI, dan cuaca.
-- [] **Deteksi klaster otomatis** tiap 10 menit dengan DBSCAN. ISPA dan diare dihitung terpisah karena penyebab dan penanganannya berbeda.
-- [] **Cache Redis** untuk peta publik, AQI, skor risiko, hotspot, dan ringkasan AI, supaya aplikasi tetap cepat walaupun yang mengakses banyak.
-- [] **Tetap jalan walau layanan luar bermasalah.** Kalau Gemini error atau API key-nya kosong, klasifikasi beralih ke kamus gejala dan ringkasan beralih ke template berbasis data. Kalau Redis mati, server tetap hidup tanpa cache.
+- [x] **Anti-spam per perangkat.** Satu perangkat cuma bisa melapor sekali per jam. Laporan berikutnya dari perangkat yang sama akan memperbarui laporan lama, jadi tidak ada data dobel.
+- [x] **Sinkron AQI otomatis** tiap jam untuk PM2.5, PM10, US AQI, European AQI, CO, NO2, SO2, dan O3.
+- [x] **Skor risiko area 0-100** yang dihitung ulang tiap jam dari laporan, AQI, dan cuaca.
+- [x] **Deteksi klaster otomatis** tiap 10 menit dengan DBSCAN. ISPA dan diare dihitung terpisah karena penyebab dan penanganannya berbeda.
+- [x] **Cache Redis** untuk peta publik, AQI, skor risiko, hotspot, dan ringkasan AI, supaya aplikasi tetap cepat walaupun yang mengakses banyak.
 
 ---
 
@@ -295,7 +309,112 @@ respira-watch/
 
 ---
 
-## Instalasi dan Menjalankan Aplikasi
+## Frontend Documentation
+
+Frontend dibangun dengan **Next.js 16 (App Router)**, **React 19**, **TypeScript**, dan **Tailwind CSS 4**. Peta menggunakan **Leaflet** melalui `react-leaflet`, ditambah `leaflet.heat` untuk heatmap. Komunikasi ke backend memakai `axios` untuk REST API dan `socket.io-client` untuk data real-time di dasbor petugas.
+
+### Daftar halaman
+
+| Route | Pengguna | Isi halaman |
+| --- | --- | --- |
+| `/` | Warga | Beranda, ringkasan kondisi udara, dan tombol lapor |
+| `/lapor` | Warga | Form lapor gejala (ikon gejala, lapor dengan cerita AI, input suara, pilih lokasi) |
+| `/lapor/konfirmasi` | Warga | Pengecekan ulang data laporan sebelum dikirim |
+| `/lapor/konfirmasi/berhasil` | Warga | Halaman sukses setelah laporan terkirim |
+| `/peta` | Warga | Peta publik: heatmap, lapisan AQI, area klaster, skor risiko, titik api |
+| `/profil` | Warga | Halaman profil warga |
+| `/login` | Petugas | Login petugas dengan email dan password |
+| `/dashboard` | Petugas | Dasbor utama: daftar klaster, status koneksi real-time, ekspor CSV |
+| `/dashboard/clusters/[id]` | Petugas | Detail klaster, data cuaca, ringkasan AI, dan ubah status |
+| `/dashboard/reports` | Petugas | Daftar laporan warga yang masuk |
+| `/dashboard/trends` | Petugas | Tren kualitas udara |
+| `/dashboard/admin` | Admin | Kelola akun petugas, data kelurahan, dan penugasan wilayah |
+| `/dashboard/profile` | Petugas | Profil akun petugas |
+
+Halaman warga dikelompokkan di folder `app/(citizen)/` dengan layout sendiri (navigasi bawah ala aplikasi HP). Halaman petugas berada di `app/dashboard/` dan dijaga oleh komponen `AuthGuard`, jadi hanya bisa dibuka setelah login.
+
+### Struktur komponen UI
+
+```text
+frontend/src/
+├── components/
+│   ├── layout/        # Navbar, Sidebar, BottomNavigation, DashboardBottomNavigation
+│   └── ui/            # Komponen dasar: Button, Card, Badge, Input
+├── features/          # Komponen per fitur
+│   ├── report/        # ReportForm, ReportLocationPicker, daftar gejala, kelompok usia
+│   ├── map/           # MapView, MapCanvas, HeatmapLayer, AqiGridLayer, ClusterMarker,
+│   │                  # RiskAndHotspotLayers, MapFilter, MapLegend, hook useMap
+│   ├── aqi/           # AqiCard, AqiIndicator
+│   ├── auth/          # LoginForm, AuthGuard, hook useAuth, penyimpanan token
+│   ├── dashboard/     # DashboardPage
+│   └── admin/         # AdminManagementPage
+├── services/          # Pemanggilan API per modul (report, map, aqi, cluster, ai, auth, dll.)
+├── hooks/             # useDashboardSocket (Socket.io), useReport
+├── lib/api/           # apiClient (instance axios dengan baseURL dari .env)
+└── types/             # Tipe TypeScript untuk data dari API
+```
+
+Pola yang kami pakai: `components/` berisi komponen yang bisa dipakai di mana saja, `features/` berisi komponen yang terikat ke satu fitur, dan `services/` menjadi satu-satunya tempat pemanggilan API. Dengan begitu, kalau alamat endpoint berubah, cukup diubah di satu file.
+
+### Aset
+
+| Aset | Lokasi | Sumber |
+| --- | --- | --- |
+| Logo RespiraWatch | `public/images/repirawatchlogo.png` | Dibuat oleh tim |
+| Ikon gejala (batuk, demam, pilek, sesak, BAB cair, muntah) | `public/images/symptoms/*.png` | [Icons8](https://icons8.com) |
+| Ikon antarmuka | Package `lucide-react` | [Lucide](https://lucide.dev) (ISC) |
+| Tile peta | Dimuat dari server OSM | © OpenStreetMap contributors |
+
+---
+
+## Backend Documentation
+
+Backend dibangun dengan **Node.js**, **Express 5**, dan **TypeScript**. Data disimpan di **MongoDB** (Mongoose) dengan indeks geospasial `2dsphere`, sedangkan **Redis** dipakai untuk cache dan rate limit. Daftar lengkap endpoint ada di bagian [Daftar Endpoint API](#daftar-endpoint-api), dan isi `.env.example` ada di bagian [Variabel Lingkungan](#variabel-lingkungan).
+
+### Database schema
+
+Database terdiri dari 6 koleksi. Semua data lokasi disimpan dalam format GeoJSON supaya bisa di-query secara spasial.
+
+```mermaid
+erDiagram
+    KELURAHAN ||--o{ OFFICER : "ditugaskan"
+    KELURAHAN ||--o{ GRID_CELL : "dibagi menjadi"
+    KELURAHAN ||--o{ REPORT : "lokasi"
+    GRID_CELL ||--o{ AQI_READING : "punya"
+    GRID_CELL ||--o{ REPORT : "berada di"
+    CLUSTER ||--o{ REPORT : "mengelompokkan"
+    OFFICER ||--o{ CLUSTER : "menangani"
+```
+
+| Koleksi | Field utama | Indeks |
+| --- | --- | --- |
+| `reports` | `category` (ispa/diare), `symptoms`, `sickCount`, `age`, `severity`, `deviceHash`, `description`, `geom` (Point), `kelurahanId`, `gridCellId`, `clusterId`, `status`, `reportedAt` | `geom` dan `location` 2dsphere |
+| `clusters` | `clusterCode`, `category`, `center` (Point), `boundary` (Polygon), `radiusMeters`, `reportCount`, `totalSickCount`, `reportIds`, `averageAqi`, `dominantSymptoms`, `riskStatus` (Waspada/Siaga/Prioritas), `riskColor`, `status` (active/monitoring/resolved), `assignedOfficerId`, `firstDetectedAt`, `lastUpdatedAt` | `center` dan `boundary` 2dsphere, `category + status` |
+| `gridcells` | `cellCode`, `kelurahanId`, `geometry` (Polygon), `centroid` (Point), `currentAqi`, `dominantPollutant`, `activeReportCount`, `vulnerabilityIndex`, `riskLevel`, `lastCalculatedAt` | `geometry` dan `centroid` 2dsphere |
+| `aqireadings` | `stationCode`, `source`, `location` (Point), `kelurahanId`, `gridCellId`, `aqi`, `category`, `pollutants` (PM2.5, PM10, CO, NO2, SO2, O3), `weather`, `recordedAt` | `location` 2dsphere, `stationCode + recordedAt` |
+| `kelurahans` | `code`, `name`, `kecamatan`, `kota`, `provinsi`, `population`, `areaSqKm`, `boundary` (Polygon), `centroid` (Point), `baselineRiskLevel` | `boundary` dan `centroid` 2dsphere |
+| `officers` | `name`, `nip`, `email`, `passwordHash`, `phone`, `role` (admin/field_officer/health_analyst), `assignedKelurahan`, `baseLocation` (Point), `isActive`, `lastLoginAt` | `baseLocation` 2dsphere |
+
+Password petugas tidak pernah disimpan dalam bentuk asli, hanya hash dari `bcryptjs`. Koordinat asli laporan tetap tersimpan di database, tetapi yang dikirim ke peta publik selalu sudah digeser 100-200 m.
+
+### Struktur kode backend
+
+Alurnya mengikuti pola `routes → controllers → services → models`. Route hanya mendaftarkan endpoint dan middleware, controller mengurus request dan response, sedangkan seluruh logika (DBSCAN, sinkron AQI, pemanggilan Gemini, skor risiko) ada di `services/`. Pekerjaan terjadwal ada di `jobs/`, dan event real-time di `sockets/`.
+
+### Kunci Redis yang dipakai
+
+| Kunci | Isi | Masa simpan |
+| --- | --- | --- |
+| `map_cache:*` | Data peta publik | Dihapus otomatis tiap ada laporan atau klaster baru |
+| `aqi:grid:*` | AQI terbaru per sel grid | 2 jam |
+| `analytics:risk_map:*` | Skor risiko semua area | 2 jam |
+| `analytics:firms:hotspots:*` | Titik api NASA FIRMS | 12 jam |
+| `clusters:summary:*` | Ringkasan AI per klaster | 12-24 jam |
+| `rl:reports:device:*` | Status rate limit per perangkat | 1 jam |
+
+---
+
+## Instalasi dan Menjalankan Aplikasi (Localhost)
 
 ### Yang perlu disiapkan
 
@@ -573,4 +692,3 @@ Kerangka awal frontend dibuat dengan `create-next-app`.
 ---
 
 > RespiraWatch bukanlah sebuah alat diagnosis. Jika seandainya terdapat gejala berat, mohon untuk langsung ke fasilitas kesehatan terdekat.
-

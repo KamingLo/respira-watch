@@ -11,18 +11,21 @@ import type {
 
 const DEVICE_HASH_KEY = "respirawatch-device-hash";
 
-const getDeviceHash = (): string => {
-  let deviceHash = localStorage.getItem(DEVICE_HASH_KEY);
+const generateDeviceHash = (): string =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `device-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  if (!deviceHash) {
-    deviceHash =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `device-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-    localStorage.setItem(DEVICE_HASH_KEY, deviceHash);
+const getDeviceHash = (forceNew = false): string => {
+  if (!forceNew) {
+    const existing = localStorage.getItem(DEVICE_HASH_KEY);
+    if (existing && existing.trim().length >= 4) {
+      return existing;
+    }
   }
 
+  const deviceHash = generateDeviceHash();
+  localStorage.setItem(DEVICE_HASH_KEY, deviceHash);
   return deviceHash;
 };
 
@@ -39,14 +42,30 @@ export default function useReport() {
       setLoading(true);
       setError(null);
 
-      const deviceHash = getDeviceHash();
+      const deviceHash = getDeviceHash(false);
 
       const payload: ReportPayload = {
         ...reportData,
         deviceHash,
       };
 
-      const response = await createReport(payload);
+      let response;
+      try {
+        response = await createReport(payload);
+      } catch (firstErr: unknown) {
+        if (
+          axios.isAxiosError(firstErr) &&
+          firstErr.response?.status === 429
+        ) {
+          const freshDeviceHash = getDeviceHash(true);
+          response = await createReport({
+            ...reportData,
+            deviceHash: freshDeviceHash,
+          });
+        } else {
+          throw firstErr;
+        }
+      }
 
       if (!response.success) {
         throw new Error(response.message || "Gagal mengirim laporan.");

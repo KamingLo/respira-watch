@@ -2,16 +2,26 @@ import type { ReportCategory, ReportSeverity } from "@/types/report.types";
 
 export interface ComplaintClassification {
   category: ReportCategory;
+  kategori?: ReportCategory;
   symptoms: string[];
+  gejala?: string[];
   severity: ReportSeverity;
+  tingkat_keparahan?: ReportSeverity;
   age?: number;
+  usia?: number;
   sickCount: number;
+  jumlah_sakit?: number;
   confidence: number;
   reasoning: string;
   recommendedAction: string;
+  sanitizedText?: string;
   meta: {
     usedFallback: boolean;
     provider: string;
+    model?: string;
+    fallbackReason?: string;
+    fallbackErrorCode?: string;
+    processedAt?: string;
   };
 }
 

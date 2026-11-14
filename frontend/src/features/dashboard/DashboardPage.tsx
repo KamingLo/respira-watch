@@ -100,6 +100,14 @@ const getWeeklyTrend = (points: MapPoint[]) => {
 const escapeCsv = (value: string | number | null | undefined) =>
   `"${String(value ?? "").replace(/"/g, '""')}"`;
 
+const escapeHtml = (value: string | number | null | undefined): string =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 export default function DashboardPage() {
   const [selectedKelurahanId, setSelectedKelurahanId] = useState("");
   const [periodDays, setPeriodDays] = useState(3);
@@ -108,15 +116,19 @@ export default function DashboardPage() {
   const [aqiMapError, setAqiMapError] = useState<string | null>(null);
   const [kelurahans, setKelurahans] = useState<PublicKelurahan[]>([]);
   const [kelurahanError, setKelurahanError] = useState<string | null>(null);
+  const isValidObjectId = (value: string) => /^[a-f\d]{24}$/i.test(value);
+  const validKelurahanId = isValidObjectId(selectedKelurahanId)
+    ? selectedKelurahanId
+    : "";
   const mapFilters = useMemo(() => {
     const end = new Date();
     const start = new Date(end.getTime() - periodDays * 24 * 60 * 60 * 1000);
     return {
-      ...(selectedKelurahanId ? { kelurahanId: selectedKelurahanId } : {}),
+      ...(validKelurahanId ? { kelurahanId: validKelurahanId } : {}),
       startDate: start.toISOString(),
       endDate: end.toISOString(),
     };
-  }, [periodDays, selectedKelurahanId]);
+  }, [periodDays, validKelurahanId]);
   const {
     selectedCategories,
     setSelectedCategories,
@@ -198,7 +210,7 @@ export default function DashboardPage() {
       ...(selectedCategories.length === 1
         ? { category: selectedCategories[0].toLowerCase() }
         : {}),
-      ...(selectedKelurahanId ? { kelurahanId: selectedKelurahanId } : {}),
+      ...(validKelurahanId ? { kelurahanId: validKelurahanId } : {}),
       ...mapFilters,
     })
       .then((data) => {
@@ -223,7 +235,7 @@ export default function DashboardPage() {
   }, [
     clusterRequestId,
     selectedCategories,
-    selectedKelurahanId,
+    validKelurahanId,
     mapFilters,
   ]);
 
@@ -349,6 +361,35 @@ export default function DashboardPage() {
     periodDays === 3 ? "72 jam terakhir" : `${periodDays} hari terakhir`;
   const retryClusters = refreshClusters;
 
+  const getCsvHeadersAndRows = () => {
+    const headers = [
+      "Waktu",
+      "Kecamatan",
+      "Kelurahan",
+      "Kategori",
+      "Gejala",
+      "Keparahan",
+      "Jumlah",
+      "Usia",
+      "Status",
+    ];
+    const dataRows = recentPoints.map((point) => [
+      new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(point.reportedAt)),
+      point.kelurahan?.kecamatan ?? "-",
+      point.kelurahan?.name ?? "-",
+      point.category.toUpperCase(),
+      point.symptoms.join("; "),
+      point.severity,
+      String(point.sickCount),
+      `${point.age} thn`,
+      point.status,
+    ]);
+    return { headers, dataRows };
+  };
+
   const exportCsv = () => {
     const rows = [
       [
@@ -384,6 +425,227 @@ export default function DashboardPage() {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const exportPdf = () => {
+    const { headers, dataRows } = getCsvHeadersAndRows();
+    const rawCsvLines = [
+      headers.map(escapeCsv).join(","),
+      ...dataRows.map((row) => row.map(escapeCsv).join(",")),
+    ].join("\r\n");
+
+    const generatedAt = new Intl.DateTimeFormat("id-ID", {
+      dateStyle: "full",
+      timeStyle: "short",
+    }).format(new Date());
+
+    const tableHeaderHtml = headers
+      .map((header) => `<th>${escapeHtml(header)}</th>`)
+      .join("");
+
+    const tableBodyHtml =
+      dataRows.length > 0
+        ? dataRows
+            .map(
+              (row, index) =>
+                `<tr>
+                  <td class="num">${index + 1}</td>
+                  ${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}
+                </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="${headers.length + 1}" class="empty">Tidak ada data laporan pada rentang waktu dan filter yang dipilih.</td></tr>`;
+
+    const htmlDocument = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Laporan CSV Surveilans RespiraWatch - ${escapeHtml(selectedPeriodLabel)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #123D2B;
+      margin: 0;
+      padding: 0;
+      font-size: 11px;
+    }
+    .header {
+      border-bottom: 2px solid #087546;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+      color: #087546;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #536D60;
+      margin: 4px 0 0 0;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .meta-card {
+      border: 1px solid #D5E2D9;
+      background: #F7FAF7;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .meta-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      color: #536D60;
+      font-weight: 600;
+    }
+    .meta-value {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: #123D2B;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 14px;
+    }
+    th, td {
+      border: 1px solid #C8D9CE;
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #087546;
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+    tr:nth-child(even) td {
+      background: #F4F8F5;
+    }
+    td.num {
+      text-align: center;
+      width: 32px;
+      font-weight: 600;
+    }
+    td.empty {
+      text-align: center;
+      padding: 18px;
+      color: #536D60;
+    }
+    .csv-box {
+      margin-top: 10px;
+      border: 1px solid #D5E2D9;
+      border-radius: 6px;
+      background: #F9FBF9;
+      padding: 8px 10px;
+    }
+    .csv-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: #264536;
+      margin: 0 0 4px 0;
+    }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 9px;
+      color: #385C4A;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 class="title">RespiraWatch — Ekspor Data CSV Laporan Surveilans</h1>
+      <p class="subtitle">Wilayah: ${escapeHtml(selectedKelurahanName ?? `Kec. ${district} (Semua Kelurahan)`)} · Periode: ${escapeHtml(selectedPeriodLabel)}</p>
+    </div>
+    <div style="text-align: right; font-size: 10px; color: #536D60;">
+      <div>Dicetak: ${escapeHtml(generatedAt)}</div>
+      <div>Kategori: ${escapeHtml(selectedCategories.join(", ") || "Semua")}</div>
+    </div>
+  </div>
+
+  <div class="meta-grid">
+    <div class="meta-card">
+      <div class="meta-label">Total Laporan CSV</div>
+      <div class="meta-value">${recentPoints.length} Laporan</div>
+    </div>
+    <div class="meta-card">
+      <div class="meta-label">Klaster Aktif</div>
+      <div class="meta-value">${activeClusters.length} Klaster</div>
+    </div>
+    <div class="meta-card">
+      <div class="meta-label">Indeks Kualitas Udara (AQI)</div>
+      <div class="meta-value">${aqiValue ?? "—"} ${aqiData?.areaStatus.statusLabel ? `(${escapeHtml(aqiData.areaStatus.statusLabel)})` : ""}</div>
+    </div>
+    <div class="meta-card">
+      <div class="meta-label">Total Laporan 7 Hari</div>
+      <div class="meta-value">${weeklyTotal} Laporan</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>No</th>
+        ${tableHeaderHtml}
+      </tr>
+    </thead>
+    <tbody>
+      ${tableBodyHtml}
+    </tbody>
+  </table>
+
+  <div class="csv-box">
+    <p class="csv-title">Lampiran Data CSV Terformat:</p>
+    <pre>${escapeHtml(rawCsvLines)}</pre>
+  </div>
+</body>
+</html>`;
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.setAttribute("aria-hidden", "true");
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow?.document;
+    const frameWin = iframe.contentWindow;
+    if (!frameDoc || !frameWin) {
+      iframe.remove();
+      return;
+    }
+
+    frameDoc.open();
+    frameDoc.write(htmlDocument);
+    frameDoc.close();
+
+    window.setTimeout(() => {
+      frameWin.focus();
+      frameWin.print();
+      window.setTimeout(() => {
+        iframe.remove();
+      }, 2000);
+    }, 250);
   };
 
   return (
@@ -880,7 +1142,7 @@ export default function DashboardPage() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={exportPdf}
                 className="inline-flex flex-[1.4] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0B8749] to-[#00552F] px-3 py-3 text-xs font-bold text-white shadow-md transition hover:brightness-110"
               >
                 <ClipboardList size={15} />
