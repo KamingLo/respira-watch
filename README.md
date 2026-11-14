@@ -18,7 +18,7 @@ RespiraWatch memotong jeda itu. Warga mengirim laporan gejala ISPA atau diare da
     <th>Detail klaster + ringkasan AI</th>
   </tr>
   <tr>
-    <td><img width="200" alt="Form lapor gejala" src="https://github.com/user-attachments/assets/e880102a-3a8e-4833-86de-8b221413cfdf" /></td>
+    <td><img width="200" alt="Form lapor gejala" src="https://github.com/user-attachments/assets/09e225b2-b9ce-49e3-91eb-a95162a6d927" /></td>
     <td><img width="200" alt="Peta publik dengan heatmap" src="https://github.com/user-attachments/assets/a8a29760-962a-4548-8346-2ae3fdb9def3" /></td>
     <td><img width="200" alt="Dasbor petugas" src="https://github.com/user-attachments/assets/ba043d31-46b9-472c-8129-b101b3136719" /></td>
     <td><img width="200" alt="Detail klaster dan ringkasan AI" src="https://github.com/user-attachments/assets/536d1bf8-4c3c-40df-a029-60e3fb8cf77d" /></td>
